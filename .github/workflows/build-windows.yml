@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -107,10 +107,21 @@ jobs:
           Write-Host "Installer: $($installer.FullName)"
           Write-Host "Size: $($installer.Length) bytes"
 
-      - name: Upload Windows installer
+      - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer
           path: unpacked/legal-tasks-src/release/*.exe
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish installer as GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $installer = Get-ChildItem -Path "unpacked/legal-tasks-src/release" -Filter "*.exe" -File | Select-Object -First 1
+          if (!$installer) { throw "No installer found for release upload." }
+          $tag = "windows-installer-$env:GITHUB_RUN_NUMBER"
+          gh release create $tag $installer.FullName --repo $env:GITHUB_REPOSITORY --title "Legal Tasks Windows installer (build $env:GITHUB_RUN_NUMBER)" --notes "Windows x64 installer. Built from commit $env:GITHUB_SHA."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
