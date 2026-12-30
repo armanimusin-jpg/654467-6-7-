@@ -25,8 +25,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: npm
-          cache-dependency-path: unpacked/legal-tasks-src/package.json
 
       - name: Reconstruct source archive
         shell: pwsh
