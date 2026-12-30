@@ -1,0 +1,118 @@
+name: Build Windows installer
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "source-archive/**"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows x64 installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: unpacked/legal-tasks-src/package.json
+
+      - name: Reconstruct source archive
+        shell: pwsh
+        run: |
+          $parts = @(
+            "source-archive/part-01.txt",
+            "source-archive/part-02.txt",
+            "source-archive/repaired/03a.txt",
+            "source-archive/repaired/03b.txt",
+            "source-archive/repaired/new03c1.txt",
+            "source-archive/repaired/new03c2.txt",
+            "source-archive/repaired/new03c3.txt",
+            "source-archive/repaired/new03c4.txt",
+            "source-archive/repaired/new03c5.txt",
+            "source-archive/repaired/new03c6.txt",
+            "source-archive/part-03.txt",
+            "source-archive/part-04.txt",
+            "source-archive/part-05.txt",
+            "source-archive/repaired/06a.txt",
+            "source-archive/repaired/06b.txt",
+            "source-archive/repaired/06c.txt",
+            "source-archive/repaired/07a.txt",
+            "source-archive/repaired/07b.txt",
+            "source-archive/repaired/new07c1.txt",
+            "source-archive/repaired/new07c2.txt",
+            "source-archive/repaired/new07c3.txt",
+            "source-archive/repaired/new07c4.txt",
+            "source-archive/repaired/new07c5.txt",
+            "source-archive/repaired/new07c6.txt",
+            "source-archive/repaired/new08a.txt",
+            "source-archive/repaired/new08b.txt",
+            "source-archive/repaired/new08c.txt",
+            "source-archive/repaired/new08d.txt",
+            "source-archive/repaired/new08e.txt",
+            "source-archive/repaired/new08f.txt"
+          )
+
+          $encoded = ""
+          foreach ($part in $parts) {
+            if (!(Test-Path -LiteralPath $part)) {
+              throw "Missing source archive part: $part"
+            }
+            $encoded += (Get-Content -LiteralPath $part -Raw).Trim()
+          }
+
+          if ($encoded.Length -ne 74740) {
+            throw "Archive base64 length mismatch. Expected 74740, got $($encoded.Length)."
+          }
+
+          $archiveBytes = [Convert]::FromBase64String($encoded)
+          [IO.File]::WriteAllBytes("$PWD/legal-tasks-source.zip", $archiveBytes)
+
+          New-Item -ItemType Directory -Force -Path "$PWD/unpacked" | Out-Null
+          Expand-Archive -LiteralPath "$PWD/legal-tasks-source.zip" -DestinationPath "$PWD/unpacked" -Force
+
+          $projectPath = "$PWD/unpacked/legal-tasks-src"
+          if (!(Test-Path "$projectPath/package.json")) {
+            throw "The reconstructed archive does not contain legal-tasks-src/package.json."
+          }
+          Write-Host "Source archive reconstructed. Project root: $projectPath"
+
+      - name: Install npm dependencies
+        shell: pwsh
+        working-directory: unpacked/legal-tasks-src
+        run: |
+          npm install --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Windows installer
+        shell: pwsh
+        working-directory: unpacked/legal-tasks-src
+        run: |
+          npm run dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $installer = Get-ChildItem -Path "release" -Filter "*.exe" -File | Select-Object -First 1
+          if (!$installer) {
+            throw "Build finished but no Windows .exe installer was found in release/."
+          }
+          Write-Host "Installer: $($installer.FullName)"
+          Write-Host "Size: $($installer.Length) bytes"
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: unpacked/legal-tasks-src/release/*.exe
+          if-no-files-found: error
+          retention-days: 30
