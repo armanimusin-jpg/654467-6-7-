@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "source-archive/**"
+      - "scripts/**"
       - ".github/workflows/build-windows.yml"
   workflow_dispatch:
 
@@ -25,6 +26,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Reconstruct source archive
         shell: pwsh
@@ -85,6 +91,14 @@ jobs:
             throw "The reconstructed archive does not contain legal-tasks-src/package.json."
           }
           Write-Host "Source archive reconstructed. Project root: $projectPath"
+
+      - name: Generate valid 256x256 Windows icon
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/create_windows_icon.py "unpacked/legal-tasks-src/build/icon.ico"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install npm dependencies
         shell: pwsh
