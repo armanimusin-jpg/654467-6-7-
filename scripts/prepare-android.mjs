@@ -24,7 +24,7 @@ const config = {
   webDir: 'dist',
   android: { allowMixedContent: false }
 };
-fs.writeFileSync(path.join(root, 'capacitor.config.json'), JSON.stringify(config, null, 2) + '\\n', 'utf8');
+fs.writeFileSync(path.join(root, 'capacitor.config.json'), JSON.stringify(config, null, 2) + '\n', 'utf8');
 
 
 // Keep touch targets comfortable and avoid a desktop-width layout on phones.
