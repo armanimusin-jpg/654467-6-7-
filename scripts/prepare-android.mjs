@@ -18,16 +18,14 @@ pkg.dependencies = { ...(pkg.dependencies || {}), '@capacitor/core': '^6.2.0', '
 delete pkg.postinstall;
 fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
 
-const config = `import type { CapacitorConfig } from '@capacitor/cli';
-const config: CapacitorConfig = {
+const config = {
   appId: 'ru.armanimusin.legalmanagement',
   appName: 'Юридическое управление',
   webDir: 'dist',
   android: { allowMixedContent: false }
 };
-export default config;
-`;
-fs.writeFileSync(path.join(root, 'capacitor.config.ts'), config, 'utf8');
+fs.writeFileSync(path.join(root, 'capacitor.config.json'), JSON.stringify(config, null, 2) + '\\n', 'utf8');
+
 
 // Keep touch targets comfortable and avoid a desktop-width layout on phones.
 fs.appendFileSync(path.join(root, 'src/styles.css'), `
