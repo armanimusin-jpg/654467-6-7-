@@ -1,0 +1,117 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "source-archive/**"
+      - "android-app/**"
+      - "scripts/**"
+      - ".github/workflows/build-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Reconstruct source archive
+        shell: pwsh
+        run: |
+          $parts = @(
+            "source-archive/part-01.txt",
+            "source-archive/part-02.txt",
+            "source-archive/repaired/03a.txt",
+            "source-archive/repaired/03b.txt",
+            "source-archive/repaired/new03c1.txt",
+            "source-archive/repaired/new03c2.txt",
+            "source-archive/repaired/new03c3.txt",
+            "source-archive/repaired/new03c4.txt",
+            "source-archive/repaired/new03c5.txt",
+            "source-archive/repaired/new03c6.txt",
+            "source-archive/part-03.txt",
+            "source-archive/part-04.txt",
+            "source-archive/part-05.txt",
+            "source-archive/repaired/06a.txt",
+            "source-archive/repaired/06b.txt",
+            "source-archive/repaired/06c.txt",
+            "source-archive/repaired/07a.txt",
+            "source-archive/repaired/07b.txt",
+            "source-archive/repaired/new07c1.txt",
+            "source-archive/repaired/new07c2.txt",
+            "source-archive/repaired/new07c3.txt",
+            "source-archive/repaired/new07c4.txt",
+            "source-archive/repaired/new07c5.txt",
+            "source-archive/repaired/new07c6.txt",
+            "source-archive/repaired/new08a.txt",
+            "source-archive/repaired/new08b.txt",
+            "source-archive/repaired/new08c.txt",
+            "source-archive/repaired/new08d.txt",
+            "source-archive/repaired/new08e.txt",
+            "source-archive/repaired/new08f.txt"
+          )
+          $encoded = ""
+          foreach ($part in $parts) {
+            if (!(Test-Path -LiteralPath $part)) { throw "Missing source archive part: $part" }
+            $encoded += (Get-Content -LiteralPath $part -Raw).Trim()
+          }
+          if ($encoded.Length -ne 74740) { throw "Archive base64 length mismatch: $($encoded.Length)" }
+          [IO.File]::WriteAllBytes("$PWD/legal-tasks-source.zip", [Convert]::FromBase64String($encoded))
+          Expand-Archive -LiteralPath "$PWD/legal-tasks-source.zip" -DestinationPath "$PWD/unpacked" -Force
+          if (!(Test-Path "$PWD/unpacked/legal-tasks-src/package.json")) { throw "Source archive is incomplete." }
+
+      - name: Prepare Android app
+        run: node scripts/prepare-android.mjs
+
+      - name: Install dependencies
+        working-directory: unpacked/legal-tasks-src
+        run: npm install --no-audit --no-fund
+
+      - name: Build web app
+        working-directory: unpacked/legal-tasks-src
+        run: npm run build
+
+      - name: Add Android platform and sync
+        working-directory: unpacked/legal-tasks-src
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Build installable APK
+        working-directory: unpacked/legal-tasks-src/android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: unpacked/legal-tasks-src/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish APK as GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release
+          cp unpacked/legal-tasks-src/android/app/build/outputs/apk/debug/app-debug.apk release/legal-management-android.apk
+          TAG="android-apk-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" release/legal-management-android.apk --repo "$GITHUB_REPOSITORY" --title "Юридическое управление Android (build ${GITHUB_RUN_NUMBER})" --notes "Android APK. Install manually on an Android device."
