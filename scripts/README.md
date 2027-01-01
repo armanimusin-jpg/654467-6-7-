@@ -1,0 +1,1 @@
+The Windows installer workflow regenerates build/icon.ico as a multi-resolution ICO containing a 256x256 image before invoking electron-builder. This avoids packaging failures caused by the original undersized icon.
